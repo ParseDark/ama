@@ -185,11 +185,42 @@ h3 {
 .header-actions {
   gap: 1px;
 }
+.message-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .message-scroller {
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
   padding: 0 20px;
   scrollbar-width: thin;
+}
+.scroll-to-latest {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: calc(11px * var(--ama-font-scale));
+  font-weight: 500;
+  line-height: 1.2;
+  box-shadow: 0 4px 16px #0000001a;
+  white-space: nowrap;
+}
+.scroll-to-latest:hover {
+  background: var(--muted);
 }
 .chat-empty {
   padding: 68px 0 22px;
@@ -1119,5 +1150,8 @@ details > summary {
   }
   .user-bubble {
     background: var(--muted);
+  }
+  .scroll-to-latest {
+    box-shadow: 0 4px 18px #00000073;
   }
 }

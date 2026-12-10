@@ -113,6 +113,25 @@ function completion(res: any, content: any, stream: boolean) {
     }, 80);
     return;
   }
+  if (message.content === "Scroll streaming test") {
+    let i = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const sendChunk = () => {
+      i += 1;
+      chunk({
+        content: `Paragraph ${i}: Detailed explanation of section ${i} with enough words to overflow the sidepanel viewport.\n\n`,
+      });
+      if (i >= 18) {
+        chunk({}, "stop");
+        res.end("data: [DONE]\n\n");
+        return;
+      }
+      timer = setTimeout(sendChunk, 120);
+    };
+    timer = setTimeout(sendChunk, 80);
+    res.on("close", () => clearTimeout(timer));
+    return;
+  }
   if (message.content === "Context meter test") {
     chunk({ content: "Context answer" });
     chunk({}, "stop");
@@ -308,11 +327,13 @@ test.beforeAll(async () => {
         ? "Generation metrics test"
         : q === "Stop performance test"
           ? "Slow generation metrics test"
-          : q === "Measure context window"
-            ? "Context meter test"
-            : q === "Fill context window"
-              ? "Full context test"
-              : "**Grounded answer**: ALPHA-42";
+          : q === "Scroll behavior streaming test"
+            ? "Scroll streaming test"
+            : q === "Measure context window"
+              ? "Context meter test"
+              : q === "Fill context window"
+                ? "Full context test"
+                : "**Grounded answer**: ALPHA-42";
     if (body.messages[0].content.includes("Produce a concise task handoff"))
       reply =
         "Goal: answer the user's question. Confirmed lookup code ALPHA-42 from page. User constraints preserved. No payment approved; verify current page before actions.";
@@ -3664,4 +3685,77 @@ test("capture context meter screenshots", async () => {
   await panel.locator(".context-popup").screenshot({
     path: "docs/screenshots/context-popup-limited.png",
   });
+});
+
+test("conditional auto-scroll pauses when reading above and resumes via 回到最新", async () => {
+  await clear();
+  const scroller = panel.locator(".message-scroller");
+  const latestButton = panel.getByRole("button", {
+    name: "回到最新",
+    exact: true,
+  });
+
+  await send("Scroll behavior streaming test");
+  await expect(
+    panel.getByRole("button", { name: "Stop", exact: true }),
+  ).toBeVisible();
+
+  await expect
+    .poll(async () =>
+      scroller.evaluate((el) => ({
+        overflow: el.scrollHeight - el.clientHeight,
+        distanceFromBottom: el.scrollHeight - el.scrollTop - el.clientHeight,
+      })),
+    )
+    .toMatchObject({
+      overflow: expect.any(Number),
+      distanceFromBottom: expect.any(Number),
+    });
+
+  await expect
+    .poll(async () =>
+      scroller.evaluate((el) => el.scrollHeight - el.clientHeight),
+    )
+    .toBeGreaterThan(200);
+
+  await expect
+    .poll(async () =>
+      scroller.evaluate(
+        (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+      ),
+    )
+    .toBeLessThanOrEqual(40);
+  await expect(latestButton).toBeHidden();
+
+  const box = (await scroller.boundingBox())!;
+  await panel.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await panel.mouse.wheel(0, -400);
+
+  await expect(latestButton).toBeVisible();
+  const pausedScrollTop = await scroller.evaluate((el) => el.scrollTop);
+
+  await expect(panel.getByText("Paragraph 16:")).toBeVisible();
+  const afterStreamScrollTop = await scroller.evaluate((el) => ({
+    scrollTop: el.scrollTop,
+    distanceFromBottom: el.scrollHeight - el.scrollTop - el.clientHeight,
+  }));
+  expect(afterStreamScrollTop.scrollTop).toBeLessThanOrEqual(
+    pausedScrollTop + 5,
+  );
+  expect(afterStreamScrollTop.distanceFromBottom).toBeGreaterThan(40);
+  await expect(latestButton).toBeVisible();
+
+  await latestButton.click();
+  await expect(latestButton).toBeHidden();
+  await expect(
+    panel.getByRole("button", { name: "Stop", exact: true }),
+  ).toBeHidden();
+  await expect(panel.getByText("Paragraph 18:")).toBeVisible();
+  await expect
+    .poll(async () =>
+      scroller.evaluate(
+        (el) => el.scrollHeight - el.scrollTop - el.clientHeight,
+      ),
+    )
+    .toBeLessThanOrEqual(40);
 });

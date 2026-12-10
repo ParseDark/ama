@@ -12,6 +12,7 @@ import {
   Settings as SettingsIcon,
   Camera,
   ArrowUp,
+  ArrowDown,
   Square,
   X,
   Sparkles,
@@ -28,6 +29,7 @@ import { isReadyToSuggest } from "@/lib/memory/merger";
 import { useMemory } from "@/hooks/use-memory";
 import { useActiveTab } from "@/hooks/use-active-tab";
 import { useComposerFocus } from "@/hooks/use-composer-focus";
+import { useChatScroll } from "@/hooks/use-chat-scroll";
 import { hostnameOf } from "@/lib/url";
 import {
   requestedComposerTool,
@@ -140,12 +142,18 @@ export function ChatView({
     [capturing, setCapturing] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   useComposerFocus(composer, active);
-  const end = useRef<HTMLDivElement>(null),
+  const scrollerRef = useRef<HTMLElement>(null),
+    contentRef = useRef<HTMLDivElement>(null),
     busy = status === "submitted" || status === "streaming",
     clearing = useRef(false);
-  useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, status]);
+  const { showScrollToLatest, scrollToLatest, pinToBottom } = useChatScroll({
+    scrollerRef,
+    contentRef,
+    active,
+    hasMessages: messages.length > 0,
+    messages,
+    status,
+  });
   useEffect(() => {
     if (!busy && !clearing.current && messages.length)
       void saveSession(id, messages);
@@ -366,6 +374,7 @@ export function ChatView({
     const content =
       value.trim() ||
       (images.length ? "What is shown in this screenshot?" : "");
+    pinToBottom();
     void sendMessage({
       text: content,
       files: images.map((url) => ({
@@ -451,50 +460,65 @@ export function ChatView({
           </Tooltip>
         </div>
       </header>
-      <main className="message-scroller">
-        {settings.dangerMode === true && (
-          <p className="hint" role="status">
-            Danger mode ON · Memory and browser actions run without approval.
-          </p>
-        )}
-        {messages.length ? (
-          messages.map((m, i) => (
-            <ChatMessage
-              key={m.id}
-              message={m}
-              streaming={
-                busy && i === messages.length - 1 && m.role === "assistant"
-              }
-              onApproval={(v) => void addToolApprovalResponse(v)}
-            />
-          ))
-        ) : (
-          <div className="chat-empty">
-            <div className="ama-mark">
-              <Sparkles size={26} />
-            </div>
-            <span className="eyebrow">A LITTLE MORE CONTEXT</span>
-            <h1>Ask about this page</h1>
-            <p>
-              The current tab is read as Markdown each time you send a message.
-            </p>
-            <div className="suggestions">
-              {[
-                "总结一下这个页面",
-                "What are the key points?",
-                "这个项目是做什么的？怎么上手？",
-              ].map((t) => (
-                <button key={t} onClick={() => send(t)}>
-                  {t}
-                  <ArrowUp size={13} />
-                </button>
-              ))}
-            </div>
+      <div className="message-stage">
+        <main ref={scrollerRef} className="message-scroller">
+          <div ref={contentRef} className="message-list">
+            {settings.dangerMode === true && (
+              <p className="hint" role="status">
+                Danger mode ON · Memory and browser actions run without
+                approval.
+              </p>
+            )}
+            {messages.length ? (
+              messages.map((m, i) => (
+                <ChatMessage
+                  key={m.id}
+                  message={m}
+                  streaming={
+                    busy && i === messages.length - 1 && m.role === "assistant"
+                  }
+                  onApproval={(v) => void addToolApprovalResponse(v)}
+                />
+              ))
+            ) : (
+              <div className="chat-empty">
+                <div className="ama-mark">
+                  <Sparkles size={26} />
+                </div>
+                <span className="eyebrow">A LITTLE MORE CONTEXT</span>
+                <h1>Ask about this page</h1>
+                <p>
+                  The current tab is read as Markdown each time you send a
+                  message.
+                </p>
+                <div className="suggestions">
+                  {[
+                    "总结一下这个页面",
+                    "What are the key points?",
+                    "这个项目是做什么的？怎么上手？",
+                  ].map((t) => (
+                    <button key={t} onClick={() => send(t)}>
+                      {t}
+                      <ArrowUp size={13} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {status === "submitted" && <p className="reading">Reading page…</p>}
           </div>
+        </main>
+        {showScrollToLatest && (
+          <button
+            type="button"
+            className="scroll-to-latest"
+            onClick={scrollToLatest}
+          >
+            <ArrowDown size={14} />
+            <span>回到最新</span>
+          </button>
         )}
-        {status === "submitted" && <p className="reading">Reading page…</p>}
-        <div ref={end} />
-      </main>
+      </div>
       <div className="composer-area">
         {suggestion && <MemorySuggestion memory={suggestion} />}{" "}
         {(error || captureError) && (
@@ -505,7 +529,10 @@ export function ChatView({
                 size="sm"
                 variant="ghost"
                 disabled={compacting}
-                onClick={() => void regenerate()}
+                onClick={() => {
+                  pinToBottom();
+                  void regenerate();
+                }}
               >
                 Retry
               </Button>
