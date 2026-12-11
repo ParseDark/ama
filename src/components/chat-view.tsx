@@ -399,6 +399,7 @@ export function ChatView({
       setCapturing(false);
     }
   };
+  const usage = lastUsage(messages);
   const suggestion = enabled
     ? memories.find(
         (m) =>
@@ -693,14 +694,6 @@ export function ChatView({
             </Menu.Root>
             <ModelPicker settings={settings} onChange={onSettingsChange} />
             <span className="spacer" />
-            <ContextMeter
-              settings={settings}
-              usage={lastUsage(messages)}
-              info={currentModelInfo(settings)}
-              infoFetched={
-                settings.providers[settings.provider]?.modelInfo !== undefined
-              }
-            />
             {busy ? (
               <Button
                 size="icon"
@@ -735,8 +728,29 @@ export function ChatView({
             )}
           </div>
         </div>
-        <div className="composer-hint">
-          <kbd>@</kbd> commands · <kbd>↵</kbd> to send
+        <div className={`composer-footer${usage ? " has-status" : ""}`}>
+          {usage ? (
+            <>
+              <ContextMeter
+                settings={settings}
+                usage={usage}
+                info={currentModelInfo(settings)}
+                infoFetched={
+                  settings.providers[settings.provider]?.modelInfo !== undefined
+                }
+              />
+              <span
+                className="composer-shortcuts"
+                aria-label="Keyboard shortcuts"
+              >
+                <kbd>@</kbd> · <kbd>↵</kbd>
+              </span>
+            </>
+          ) : (
+            <span className="composer-hint-text">
+              <kbd>@</kbd> commands · <kbd>↵</kbd> to send
+            </span>
+          )}
         </div>
       </div>
     </div>

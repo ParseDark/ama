@@ -3223,9 +3223,11 @@ test("context ring marks the real compact threshold, disabled mode and fallback 
     await panel.locator(".context-meter").hover();
     const popup = panel.locator(".context-popup");
     await expect(popup.locator("[data-compact-legend]")).toContainText(
-      "Auto compact ·",
+      "Auto compact",
     );
-    await expect(popup).toContainText("input threshold");
+    await expect(popup.locator("[data-compact-legend]")).toContainText(
+      /~[\d.]+k? input/,
+    );
     await expect(popup.locator("[data-compact-threshold]")).toHaveAttribute(
       "data-compact-ratio",
       String(ratio),
@@ -3256,9 +3258,7 @@ test("context ring marks the real compact threshold, disabled mode and fallback 
       await c.storage.local.set({ settings });
     });
     await panel.locator(".context-meter").hover();
-    await expect(popup).toContainText(
-      "Ring scale uses the fallback 32.8k total window",
-    );
+    await expect(popup).toContainText("Fallback 32.8k window");
     await expect(ring).toHaveAttribute("data-compact-enabled", "true");
   } finally {
     await panel.goto("about:blank");
@@ -3676,8 +3676,22 @@ test("capture context meter screenshots", async () => {
     name: "Context window: 1.3k / 1M",
   });
   await expect(limited).toBeVisible();
+  const windowBox = await limited
+    .locator(".context-meter-window")
+    .boundingBox();
+  const cacheBox = await limited.locator(".context-meter-cache").boundingBox();
+  expect(windowBox).not.toBeNull();
+  expect(cacheBox).not.toBeNull();
+  expect(windowBox!.x + windowBox!.width).toBeLessThanOrEqual(cacheBox!.x);
   await limited.hover();
   await expect(panel.locator(".context-popup")).toBeVisible();
+  const popupBox = await panel.locator(".context-popup").boundingBox();
+  const viewport = panel.viewportSize()!;
+  expect(popupBox).not.toBeNull();
+  expect(popupBox!.x).toBeGreaterThanOrEqual(0);
+  expect(popupBox!.y).toBeGreaterThanOrEqual(0);
+  expect(popupBox!.x + popupBox!.width).toBeLessThanOrEqual(viewport.width);
+  expect(popupBox!.y + popupBox!.height).toBeLessThanOrEqual(viewport.height);
   await panel.screenshot({
     path: "docs/screenshots/context-meter-panel.png",
     fullPage: false,

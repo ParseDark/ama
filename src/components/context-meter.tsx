@@ -65,7 +65,7 @@ export const BREAKDOWN_PARTS: {
   },
   {
     part: "run",
-    label: "This reply's tool steps",
+    label: "Tool steps",
     color: "text-orange-500",
     dot: "bg-orange-500",
   },
@@ -176,7 +176,7 @@ const levelClass = (level: MeterLevel) =>
   level === "full"
     ? "text-destructive"
     : level === "warn"
-      ? "text-amber-600"
+      ? "text-amber-600 dark:text-amber-400"
       : "text-muted-foreground";
 
 const percentOf = (tokens: number, whole: number) => {
@@ -185,7 +185,7 @@ const percentOf = (tokens: number, whole: number) => {
   return `${Math.round(ratio * 100)}%`;
 };
 
-function BreakdownPopup({
+export function BreakdownPopup({
   usage,
   info,
   infoFetched,
@@ -216,11 +216,23 @@ function BreakdownPopup({
           },
         ],
     whole = compact?.whole ?? limit ?? usage.contextTokens,
-    pricing: ModelPricing | undefined = info?.pricing,
-    ratio = limit ? usage.contextTokens / limit : undefined;
+    pricing: ModelPricing | undefined = info?.pricing;
+  const limitNote = compact?.fallback
+    ? `Fallback ${formatTokens(compact.whole)} window · ${
+        infoFetched
+          ? "model limit unknown."
+          : "Fetch models in Settings to see the limit."
+      }`
+    : !limit
+      ? infoFetched
+        ? "Model context limit unknown."
+        : "Fetch models in Settings to see the limit."
+      : undefined;
+  const hasNotes =
+    level !== "ok" || info?.source === "models.dev" || Boolean(limitNote);
   return (
-    <div className="flex items-start gap-3 p-3" style={{ maxWidth: 320 }}>
-      <div className="flex flex-col items-center gap-1">
+    <div className="p-3">
+      <div className="flex items-center gap-3">
         <Ring
           segments={segments.map((s) => ({
             part: s.part,
@@ -229,27 +241,34 @@ function BreakdownPopup({
           }))}
           whole={whole}
           compact={compact}
-          className="size-20"
-          thickness={2.5}
+          className="size-12"
+          thickness={2.4}
         >
-          <span className="absolute inset-0 flex items-center justify-center text-[calc(11px*var(--ama-font-scale))] font-medium tabular-nums">
+          <span className="absolute inset-0 flex items-center justify-center text-[calc(10px*var(--ama-font-scale))] font-semibold tabular-nums">
             {limit
               ? percentOf(usage.contextTokens, whole)
               : formatTokens(usage.contextTokens)}
           </span>
         </Ring>
-        <span className="text-[calc(10px*var(--ama-font-scale))] tabular-nums">
-          {limit
-            ? `${formatTokens(usage.contextTokens)} / ${formatTokens(limit)}`
-            : `${formatTokens(usage.contextTokens)} tokens`}
-        </span>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 font-medium tabular-nums">
-          {limit
-            ? `${usage.contextTokens.toLocaleString("en-US")} of ${limit.toLocaleString("en-US")} tokens`
-            : `${usage.contextTokens.toLocaleString("en-US")} tokens`}
+        <div className="min-w-0 flex-1">
+          <div className="font-medium tabular-nums">
+            {limit
+              ? `${usage.contextTokens.toLocaleString("en-US")} of ${limit.toLocaleString("en-US")} tokens`
+              : `${usage.contextTokens.toLocaleString("en-US")} tokens`}
+          </div>
+          <div className="mt-0.5 text-[calc(10px*var(--ama-font-scale))] tabular-nums opacity-75">
+            Last step: {formatTokens(usage.inputTokens)} in ·{" "}
+            {formatTokens(usage.outputTokens)} out
+          </div>
+          {pricing && (
+            <div className="text-[calc(10px*var(--ama-font-scale))] tabular-nums opacity-75">
+              Cost of this reply:{" "}
+              {formatCost(replyCost(usage.total, usage.inputTokens, pricing))}
+            </div>
+          )}
         </div>
+      </div>
+      <div className="mt-2 border-t border-white/15 pt-2">
         <ul aria-label="Context breakdown" className="space-y-0.5">
           {segments.map((segment) => (
             <li key={segment.part} className="flex items-center gap-1.5">
@@ -266,92 +285,55 @@ function BreakdownPopup({
             </li>
           ))}
         </ul>
-        <div className="mt-1 border-t border-white/15 pt-1 text-[calc(10px*var(--ama-font-scale))] tabular-nums opacity-80">
-          Last step: {formatTokens(usage.inputTokens)} in
-          {usage.cachedInputTokens > 0
-            ? ` (${formatTokens(usage.cachedInputTokens)} cached)`
-            : ""}{" "}
-          · {formatTokens(usage.outputTokens)} out
-        </div>
+      </div>
+      <div className="mt-2 space-y-1 border-t border-white/15 pt-2 text-[calc(10px*var(--ama-font-scale))] tabular-nums">
         <div
-          className="mt-1 text-[calc(10px*var(--ama-font-scale))] tabular-nums"
+          className="flex items-center justify-between gap-2"
           aria-label="Reply cache usage"
         >
-          This reply: {formatTokens(usage.total.cachedInputTokens)} cached /{" "}
-          {formatTokens(usage.total.inputTokens)} input (
-          {percentOf(usage.total.cachedInputTokens, usage.total.inputTokens)})
-          {usage.total.cacheWriteTokens > 0 &&
-            ` · ${formatTokens(usage.total.cacheWriteTokens)} cache write`}
-          <div className="opacity-70">
-            Across all tool steps. Zero means no cache reads reported; the
-            provider may omit cache usage.
-          </div>
+          <span className="opacity-75">Cache</span>
+          <span>
+            {formatTokens(usage.total.cachedInputTokens)} /{" "}
+            {formatTokens(usage.total.inputTokens)} in (
+            {percentOf(usage.total.cachedInputTokens, usage.total.inputTokens)})
+            {usage.total.cacheWriteTokens > 0 &&
+              ` · ${formatTokens(usage.total.cacheWriteTokens)} write`}
+          </span>
         </div>
-        {pricing && (
-          <div className="text-[calc(10px*var(--ama-font-scale))] tabular-nums">
-            Cost of this reply:{" "}
-            {formatCost(replyCost(usage.total, usage.inputTokens, pricing))}
-          </div>
-        )}
-        {info?.source === "models.dev" && (
-          <div className="mt-1 text-[calc(10px*var(--ama-font-scale))] text-amber-300">
-            Limit from the models.dev catalog; your gateway may be lower.
-          </div>
-        )}
-        {!limit && (
-          <div className="mt-1 text-[calc(10px*var(--ama-font-scale))] opacity-80">
-            {infoFetched
-              ? "No context limit was returned for this model."
-              : "Fetch models in Settings to see the limit."}
-          </div>
-        )}
         {compact && (
           <div
-            className="mt-2 border-t border-white/15 pt-2 text-[calc(10px*var(--ama-font-scale))]"
+            className="flex items-center justify-between gap-2"
             data-compact-legend
           >
-            <div className="flex items-center gap-1.5 font-medium">
+            <span className="flex items-center gap-1.5">
               <span
                 aria-hidden="true"
-                className={`h-3 border-l-2 ${compact.enabled ? "border-amber-500 dark:border-amber-400" : "border-muted-foreground border-dashed"}`}
+                className={`h-2.5 border-l-2 ${compact.enabled ? "border-amber-500 dark:border-amber-400" : "border-muted-foreground border-dashed"}`}
               />
-              {compact.enabled ? "Auto compact" : "Auto compact off"} · ~
-              {formatTokens(compact.threshold)} input (
-              {percentOf(compact.threshold, compact.whole)} of window)
-            </div>
-            <p className="mt-1 opacity-80">
-              Tick = estimated input threshold, checked before each model step.
-              The ring includes input + output; reaching the tick is not a
-              guarantee of compaction.
-            </p>
-            {!compact.enabled && (
-              <p className="mt-1 opacity-80">
-                Dashed tick shows where automatic compact would start. Manual
-                Compact is still available.
-              </p>
-            )}
-            {compact.fallback && (
-              <p className="mt-1 opacity-80">
-                Ring scale uses the fallback {formatTokens(compact.whole)} total
-                window; model limit unknown.
-              </p>
-            )}
-          </div>
-        )}
-        <div className="mt-1 text-[calc(10px*var(--ama-font-scale))] opacity-70">
-          Totals come from the provider; the split of the prompt by source is
-          estimated.
-        </div>
-        {level !== "ok" && (
-          <div className="mt-1 text-[calc(10px*var(--ama-font-scale))] text-amber-300">
-            Getting full: use Compact to summarize older history without
-            deleting the chat.{" "}
-            {compact?.enabled === false
-              ? "Automatic compact is off."
-              : "Automatic compact checks before each model step."}
+              {compact.enabled ? "Auto compact" : "Auto compact off"}
+            </span>
+            <span className="opacity-75">
+              ~{formatTokens(compact.threshold)} input (
+              {percentOf(compact.threshold, compact.whole)})
+            </span>
           </div>
         )}
       </div>
+      {hasNotes && (
+        <div className="mt-2 space-y-1 border-t border-white/15 pt-2 text-[calc(10px*var(--ama-font-scale))]">
+          {level !== "ok" && (
+            <div className="text-amber-300">
+              Getting full: use Compact to summarize older history.
+            </div>
+          )}
+          {info?.source === "models.dev" && (
+            <div className="text-amber-300">
+              Limit from the models.dev catalog (gateway may differ).
+            </div>
+          )}
+          {limitNote && <div className="opacity-75">{limitNote}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -412,7 +394,12 @@ export function ContextMeter({
             tokens: usage.contextTokens,
           },
         ],
-    whole = compact?.whole ?? limit ?? usage.contextTokens;
+    whole = compact?.whole ?? limit ?? usage.contextTokens,
+    hasCache = usage.total.cachedInputTokens > 0,
+    cacheRate = percentOf(
+      usage.total.cachedInputTokens,
+      usage.total.inputTokens,
+    );
   return (
     <BaseTooltip.Provider delay={120} closeDelay={80}>
       <BaseTooltip.Root>
@@ -426,34 +413,44 @@ export function ContextMeter({
                   ? `${compact.enabled ? "Auto compact" : "Auto compact off"}: estimated input threshold ${Math.round(compact.threshold).toLocaleString("en-US")} tokens, ${percentOf(compact.threshold, compact.whole)} of ${compact.fallback ? "fallback " : ""}window. ${compact.enabled ? "Solid" : "Dashed"} ring tick.`
                   : undefined
               }
-              className={`context-meter inline-flex items-center gap-1 text-[calc(11px*var(--ama-font-scale))] tabular-nums ${levelClass(level)}`}
+              className={`context-meter ${levelClass(level)}`}
             />
           }
         >
-          <Ring
-            segments={segments.map((s) => ({
-              part: s.part,
-              tokens: s.tokens,
-              color: s.color,
-            }))}
-            whole={whole}
-            compact={compact}
-            className="size-5"
-          />
-          <span>{label}</span>
-          <span className="opacity-70" aria-label="Cached input this reply">
-            · Cache{" "}
-            {usage.total.cachedInputTokens > 0
-              ? `${formatTokens(usage.total.cachedInputTokens)} (${percentOf(usage.total.cachedInputTokens, usage.total.inputTokens)})`
-              : "0 reported"}
+          <span className="context-meter-window">
+            <Ring
+              segments={segments.map((s) => ({
+                part: s.part,
+                tokens: s.tokens,
+                color: s.color,
+              }))}
+              whole={whole}
+              compact={compact}
+              className="size-4"
+            />
+            <span>{label}</span>
+          </span>
+          <span className="context-meter-sep" aria-hidden="true" />
+          <span
+            className={`context-meter-cache${hasCache ? " is-hit" : ""}`}
+            aria-label="Cached input this reply"
+          >
+            Cache {cacheRate}
           </span>
         </BaseTooltip.Trigger>
         <BaseTooltip.Portal>
-          <BaseTooltip.Positioner side="top" sideOffset={6}>
-            <BaseTooltip.Popup
-              role="tooltip"
-              className="tooltip context-popup w-80"
-            >
+          <BaseTooltip.Positioner
+            side="top"
+            align="start"
+            sideOffset={8}
+            collisionPadding={10}
+            collisionAvoidance={{
+              side: "shift",
+              align: "shift",
+              fallbackAxisSide: "none",
+            }}
+          >
+            <BaseTooltip.Popup role="tooltip" className="tooltip context-popup">
               <BreakdownPopup
                 usage={usage}
                 info={info}
